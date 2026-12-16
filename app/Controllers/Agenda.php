@@ -15,22 +15,36 @@ class Agenda extends BaseController
         $fields = new FieldsModel();
         $nomeFields = $fields->findAll();
         $status  = $this->request->getGet('status');
-        $periodo = $this->request->getGet('periodo');
+        $periodo = $this->request->getGet('periodo') ?? 'mes';
         $mes     = $this->request->getGet('mes') ?? date('m');
         $ano     = $this->request->getGet('ano') ?? date('Y');
 
-    $query = $agendas_model;
-    
-        if ($periodo !== null && $periodo !== 'todos') {
+        $query = $agendas_model;
+
+        if ($periodo !== 'todos') {
         $query = $query
             ->where('EXTRACT(MONTH FROM "Data") =', $mes)
             ->where('EXTRACT(YEAR FROM "Data") =', $ano);
-    }
-              if ($status) {
-        $query->where('status', $status);
-    }
+        }
 
     $agendas = $query->orderBy('Data', 'DESC')->findAll();
+
+    // Dados antigos podem ter sido gravados com espaço, underscore ou caixa diferente.
+    $normalizarStatus = static function ($valor): string {
+        $valor = mb_strtolower(trim((string) $valor), 'UTF-8');
+        $valor = str_replace(' ', '_', $valor);
+        if ($valor === 'concluído' || $valor === 'concluída') {
+            return 'concluido';
+        }
+        return $valor;
+    };
+
+    if ($status !== null && $status !== '') {
+        $statusNormalizado = $normalizarStatus($status);
+        $agendas = array_values(array_filter($agendas, static function ($agenda) use ($normalizarStatus, $statusNormalizado): bool {
+            return $normalizarStatus($agenda['status'] ?? '') === $statusNormalizado;
+        }));
+    }
 
     $escola_model = new EscolasModel();
     $escolas = $escola_model->findAll();
@@ -41,12 +55,12 @@ class Agenda extends BaseController
     $totalEmAtendimento = 0;
 
     foreach ($agendas as $itemAg) {
-        $stAg = mb_strtolower(trim($itemAg['status'] ?? ''), 'UTF-8');
-        if ($stAg === 'concluido' || $stAg === 'concluído') {
+        $stAg = $normalizarStatus($itemAg['status'] ?? '');
+        if ($stAg === 'concluido') {
             $totalConcluido++;
         } elseif ($stAg === 'pendente') {
             $totalPendente++;
-        } elseif ($stAg === 'Em_atendimento') {
+        } elseif ($stAg === 'em_atendimento') {
             $totalEmAtendimento++;
         }
     }

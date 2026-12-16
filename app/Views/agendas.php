@@ -331,7 +331,7 @@
                 <div class="col-6 col-md-3 mb-3">
                     <div class="small-box bg-danger kpi-box-agenda shadow-sm mb-0">
                         <div class="inner p-3">
-                            <h3><?= $statsAgenda['Em_atendimento'] ?? 0 ?></h3>
+                            <h3><?= $statsAgenda['emAtendimento'] ?? 0 ?></h3>
                             <p>Em Atendimento</p>
                         </div>
                         <div class="icon"><i class="fas fa-headset"></i></div>
@@ -690,8 +690,12 @@
                 const status = this.getAttribute('data-status');
                 const mes = document.getElementById('filtro-mes') ? document.getElementById('filtro-mes').value : '';
                 const ano = document.getElementById('filtro-ano') ? document.getElementById('filtro-ano').value : '';
+                const paramsAtuais = new URLSearchParams(window.location.search);
 
                 let url = '/agenda/agenda?mes=' + mes + '&ano=' + ano;
+                if (paramsAtuais.get('periodo') === 'todos') {
+                    url += '&periodo=todos';
+                }
                 if (status) {
                     url += '&status=' + encodeURIComponent(status);
                 }
