@@ -99,14 +99,17 @@ class Dashboard extends BaseController
         $totalEquipamentos = 0;
         $totalVisitas = 0;
         $totalChamados = 0;
+        $totalAgendamentosGeral = 0;
         $abertos = 0;
         $resolvidos = 0;
         $naoResolvidos = 0;
         $percentResolvido = 0;
         $statusChamados = [];
-        $statusChamadosPresenciais = [];
+        $statusChamadosGeral = [];
+        $volumeMensal = ['labels' => [], 'valores' => []];
         $porTecnico = [];
         $porTecnicoMes = [];
+        $porTecnicoGeral = [];
         $proximosAgendamentos = [];
         $historicoMeses = ['labels' => [], 'datasets' => [], 'tabela' => []];
 
@@ -115,57 +118,77 @@ class Dashboard extends BaseController
             $equipamentosModel = new EquipamentosModel();
             $totalEquipamentos = $equipamentosModel->countAll();
 
-            // ===== APENAS OS 7 TÉCNICOS DA TABELA tecnicos_fields NO MÊS SELECIONADO =====
-            // Unifica variações de nomes pelo primeiro nome do técnico (ex: Luiz Junior/Luiz Carlos, Sérgio/Sergio, etc.)
+            // Inclui todos os responsáveis encontrados em agendas, inclusive registros sem técnico.
             $sqlTecnicosMes = '
-                SELECT 
-                    t.tecnico_id,
-                    t.nome as tecnico,
-                    COUNT(a."AgendaId") as total,
-                    SUM(CASE WHEN LOWER(TRIM(a."status")) = \'concluido\' THEN 1 ELSE 0 END) as concluidos
-                FROM "tecnicos_fields" t
-                LEFT JOIN "agendas" a ON 
-                    TRANSLATE(LOWER(SPLIT_PART(TRIM(a."Atendidopor"), \' \', 1)), \'áéíóúâêîôûãõàèìòùäëïöü\', \'aeiouaeiouaoaeiouaeiou\') 
-                    = TRANSLATE(LOWER(SPLIT_PART(TRIM(t."nome"), \' \', 1)), \'áéíóúâêîôûãõàèìòùäëïöü\', \'aeiouaeiouaoaeiouaeiou\')
-                    AND EXTRACT(MONTH FROM a."Data") = ' . (int)$mesAtual . '
-                    AND EXTRACT(YEAR FROM a."Data") = ' . (int)$anoAtual . '
-                GROUP BY t.tecnico_id, t.nome
-                ORDER BY total DESC, t.nome ASC
+                SELECT COALESCE(NULLIF(TRIM("Atendidopor"), \'\'), \'Sem técnico definido\') AS tecnico,
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN LOWER(TRIM("status")) IN (\'concluido\', \'concluído\') THEN 1 ELSE 0 END) AS concluidos
+                FROM agendas
+                WHERE EXTRACT(MONTH FROM "Data") = ' . (int)$mesAtual . '
+                    AND EXTRACT(YEAR FROM "Data") = ' . (int)$anoAtual . '
+                GROUP BY tecnico
+                ORDER BY total DESC, tecnico ASC
             ';
             $porTecnico = $db->query($sqlTecnicosMes)->getResultArray();
+
+            $porTecnicoGeral = $db->query('
+                SELECT COALESCE(NULLIF(TRIM("Atendidopor"), \'\'), \'Sem técnico definido\') AS tecnico,
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN LOWER(TRIM("status")) IN (\'concluido\', \'concluído\') THEN 1 ELSE 0 END) AS concluidos
+                FROM agendas
+                GROUP BY tecnico
+                ORDER BY total DESC, tecnico ASC
+            ')->getResultArray();
 
             // Para o gráfico Donut e ranking do mês, técnicos com atendimentos
             $porTecnicoMes = array_values(array_filter($porTecnico, function ($item) {
                 return (int) ($item['total'] ?? 0) > 0;
             }));
 
-            // ===== HISTÓRICO DE CADA MÊS (EVOLUÇÃO MÊS A MÊS DOS 7 TÉCNICOS) =====
+            // Histórico por mês e responsável, sem corte de ano ou lista fixa de técnicos.
             $sqlHistorico = '
                 SELECT 
-                    EXTRACT(YEAR FROM a."Data") as ano,
-                    EXTRACT(MONTH FROM a."Data") as mes,
-                    t.nome as tecnico,
+                    COALESCE(EXTRACT(YEAR FROM a."Data"), 0) as ano,
+                    COALESCE(EXTRACT(MONTH FROM a."Data"), 0) as mes,
+                    COALESCE(NULLIF(TRIM(a."Atendidopor"), \'\'), \'Sem técnico definido\') as tecnico,
                     COUNT(a."AgendaId") as total
-                FROM "tecnicos_fields" t
-                JOIN "agendas" a ON 
-                    TRANSLATE(LOWER(SPLIT_PART(TRIM(a."Atendidopor"), \' \', 1)), \'áéíóúâêîôûãõàèìòùäëïöü\', \'aeiouaeiouaoaeiouaeiou\') 
-                    = TRANSLATE(LOWER(SPLIT_PART(TRIM(t."nome"), \' \', 1)), \'áéíóúâêîôûãõàèìòùäëïöü\', \'aeiouaeiouaoaeiouaeiou\')
-                WHERE a."Data" >= \'2026-01-01\'
-                GROUP BY ano, mes, t.tecnico_id, t.nome
-                ORDER BY ano ASC, mes ASC, t.nome ASC
+                FROM "agendas" a
+                GROUP BY ano, mes, tecnico
+                ORDER BY ano ASC, mes ASC, tecnico ASC
             ';
             $rowsHist = $db->query($sqlHistorico)->getResultArray();
 
+            $rowsVolumeMensal = $db->query('
+                SELECT TO_CHAR("Data", \'YYYY-MM\') AS chave, COUNT(*) AS total
+                FROM agendas
+                WHERE "Data" IS NOT NULL
+                GROUP BY chave
+                ORDER BY chave ASC
+            ')->getResultArray();
+            foreach ($rowsVolumeMensal as $rowVolume) {
+                [$anoVolume, $mesVolume] = explode('-', $rowVolume['chave']);
+                $mesVolume = (int) $mesVolume;
+                $volumeMensal['labels'][] = ($mesesNomesAbrev[$mesVolume] ?? $mesVolume) . '/' . substr($anoVolume, 2);
+                $volumeMensal['valores'][] = (int) $rowVolume['total'];
+            }
+            $registrosSemData = (int) $db->query('SELECT COUNT(*) AS total FROM agendas WHERE "Data" IS NULL')->getRow()->total;
+            if ($registrosSemData > 0) {
+                $volumeMensal['labels'][] = 'Sem data';
+                $volumeMensal['valores'][] = $registrosSemData;
+            }
+
             $monthsMap = [];
             $matrix = [];
-            $tecnicosList = array_column($porTecnico, 'tecnico');
+            $tecnicosList = array_values(array_unique(array_column($porTecnicoGeral, 'tecnico')));
             sort($tecnicosList);
 
             foreach ($rowsHist as $rh) {
                 $mNum = (int)$rh['mes'];
                 $yNum = (int)$rh['ano'];
-                $mKey = sprintf('%04d-%02d', $yNum, $mNum);
-                $monthsMap[$mKey] = ($mesesNomesAbrev[$mNum] ?? $mNum) . '/' . substr((string)$yNum, 2);
+                $mKey = ($mNum === 0 || $yNum === 0) ? 'sem-data' : sprintf('%04d-%02d', $yNum, $mNum);
+                $monthsMap[$mKey] = $mKey === 'sem-data'
+                    ? 'Sem data'
+                    : ($mesesNomesAbrev[$mNum] ?? $mNum) . '/' . substr((string)$yNum, 2);
                 $matrix[$mKey][$rh['tecnico']] = (int)$rh['total'];
             }
 
@@ -207,24 +230,17 @@ class Dashboard extends BaseController
                 'tabela' => $tabelaHistorico,
             ];
 
-            // CHAMADOS NO MÊS SELECIONADO
+            // Totais por mês selecionado e visão geral de todos os registros.
             $totalChamados = $agenda
                 ->where('EXTRACT(MONTH FROM "Data") =', $mesAtual)
                 ->where('EXTRACT(YEAR FROM "Data") =', $anoAtual)
                 ->countAllResults();
+            $totalAgendamentosGeral = $agenda->countAllResults();
 
             // separados por status, filtrando pelo mês selecionado
-            $abertos = $agenda
-                ->where('status', 'pendente')
-                ->where('EXTRACT(MONTH FROM "Data") =', $mesAtual)
-                ->where('EXTRACT(YEAR FROM "Data") =', $anoAtual)
-                ->countAllResults();
+            $abertos = (int) $db->query('SELECT COUNT(*) AS total FROM agendas WHERE LOWER(TRIM("status")) = \'pendente\' AND EXTRACT(MONTH FROM "Data") = ' . (int)$mesAtual . ' AND EXTRACT(YEAR FROM "Data") = ' . (int)$anoAtual)->getRow()->total;
 
-            $resolvidos = $agenda
-                ->where('status', 'concluido')
-                ->where('EXTRACT(MONTH FROM "Data") =', $mesAtual)
-                ->where('EXTRACT(YEAR FROM "Data") =', $anoAtual)
-                ->countAllResults();
+            $resolvidos = (int) $db->query('SELECT COUNT(*) AS total FROM agendas WHERE LOWER(TRIM("status")) IN (\'concluido\', \'concluído\') AND EXTRACT(MONTH FROM "Data") = ' . (int)$mesAtual . ' AND EXTRACT(YEAR FROM "Data") = ' . (int)$anoAtual)->getRow()->total;
 
             $naoResolvidos = $agenda
                 ->where('status', 'NA')
@@ -238,6 +254,13 @@ class Dashboard extends BaseController
                 ->where('EXTRACT(YEAR FROM "Data") =', $anoAtual)
                 ->groupBy('status')
                 ->findAll();
+
+            $statusChamadosGeral = $db->query('
+                SELECT COALESCE(NULLIF(TRIM("status"), \'\'), \'Sem status\') AS status, COUNT(*) AS total
+                FROM agendas
+                GROUP BY status
+                ORDER BY total DESC, status ASC
+            ')->getResultArray();
 
             // percentual resolvido
             $percentResolvido = $totalChamados > 0
@@ -267,18 +290,21 @@ class Dashboard extends BaseController
             'totalEquipamentos' => $totalEquipamentos,
             'totalVisitas' => $totalVisitas,
             'totalChamados' => $totalChamados,
+            'totalAgendamentosGeral' => $totalAgendamentosGeral,
             'abertos' => $abertos,
             'naoResolvidos' => $naoResolvidos,
             'percentResolvido' => $percentResolvido,
             'statusChamados' => $statusChamados,
-            'statusChamadosPresenciais' => $statusChamadosPresenciais,
+            'statusChamadosGeral' => $statusChamadosGeral,
+            'volumeMensal' => $volumeMensal,
             'visitasPendentes' => $visitasPendentes,
             'chamadosAtrasados' => $chamadosAtrasados,
             'totalChamadosAtrasados' => $totalChamadosAtrasados,
             'proximosAgendamentos' => $proximosAgendamentos,
-            'porTecnico' => $porTecnico,          // ← exatamente os 7 técnicos no mês selecionado
-            'porTecnicoMes' => $porTecnicoMes,    // ← técnicos com atendimentos no mês para ranking/donut
-            'historicoMeses' => $historicoMeses,  // ← comparativo dos 7 técnicos em cada mês
+            'porTecnico' => $porTecnico,
+            'porTecnicoMes' => $porTecnicoMes,
+            'porTecnicoGeral' => $porTecnicoGeral,
+            'historicoMeses' => $historicoMeses,
         ];
 
         echo View('templates/header');

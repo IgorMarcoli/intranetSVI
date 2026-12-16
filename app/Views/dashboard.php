@@ -238,14 +238,15 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
                     <div class="stat-card grad-green">
                         <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
                         <div class="stat-value"><?= $percentResolvido ?? 0 ?><sup style="font-size: 1rem;">%</sup></div>
-                        <div class="stat-label">Chamados resolvidos</div>
+                        <div class="stat-label">Registros concluídos no mês</div>
                     </div>
                 </div>
                 <div class="col-lg-3 col-6 mb-3">
                     <div class="stat-card grad-amber">
                         <div class="stat-icon"><i class="fas fa-headset"></i></div>
                         <div class="stat-value"><?= $totalChamados ?? 0 ?></div>
-                        <div class="stat-label">Chamados no mês</div>
+                        <div class="stat-label">Registros no mês</div>
+                        <small class="d-block mt-1" style="opacity:.85;">Geral: <?= (int)($totalAgendamentosGeral ?? 0) ?> registros</small>
                     </div>
                 </div>
                 <div class="col-lg-3 col-6 mb-3">
@@ -259,7 +260,7 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
             <!-- /.KPIs -->
 
             <!-- ===== GRÁFICO ATENDIMENTOS POR TÉCNICO ===== -->
-            <?php if (!empty($porTecnico)) : ?>
+            <?php if (!empty($porTecnicoGeral)) : ?>
             <div class="row mb-4">
                 <div class="col-12">
                     <div class="card card-modern">
@@ -272,7 +273,7 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
                                 </div>
                                 <div>
                                     <div class="font-weight-bold" style="font-size:1.05rem;">Atendimentos por Técnico Field</div>
-                                    <small style="opacity:.9;">Apenas os <?= count($porTecnico) ?> técnicos cadastrados · Mês: <strong><?= esc($mesNomeAtual) ?>/<?= esc($anoAtual) ?></strong></small>
+                                    <small style="opacity:.9;">Todos os responsáveis e registros · Mês: <strong><?= esc($mesNomeAtual) ?>/<?= esc($anoAtual) ?></strong></small>
                                 </div>
                             </div>
                             <div class="d-flex align-items-center my-1">
@@ -285,6 +286,11 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
                                     <li class="nav-item">
                                         <a class="nav-link text-white font-weight-bold px-3 py-1" id="tab-evolucao-tab" data-toggle="pill" href="#tab-evolucao" role="tab" style="border-radius: 6px; font-size: 0.85rem;">
                                             <i class="fas fa-chart-line mr-1"></i> Cada Mês (Evolução)
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link text-white font-weight-bold px-3 py-1" id="tab-geral-tab" data-toggle="pill" href="#tab-geral" role="tab" style="border-radius: 6px; font-size: 0.85rem;">
+                                            <i class="fas fa-globe mr-1"></i> Geral
                                         </a>
                                     </li>
                                 </ul>
@@ -301,10 +307,10 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
                                             <div class="d-flex align-items-center justify-content-between mb-3">
                                                 <span class="font-weight-bold text-dark" style="font-size:.92rem;">
                                                     <i class="fas fa-chart-bar mr-1" style="color:#7c3aed;"></i>
-                                                    Chamados em <?= esc($mesNomeAtual) ?>/<?= esc($anoAtual) ?>
+                                                    Registros por responsável em <?= esc($mesNomeAtual) ?>/<?= esc($anoAtual) ?>
                                                 </span>
                                                 <span class="text-muted" style="font-size:.8rem;">
-                                                    Total do mês: <strong><?= array_sum(array_column($porTecnico, 'total')) ?></strong> atendimentos
+                                                    Total do mês: <strong><?= (int)$totalChamados ?></strong> registros
                                                 </span>
                                             </div>
                                             <div style="position:relative; height:<?= max(180, count($porTecnico) * 44) ?>px;">
@@ -367,7 +373,7 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
 
                                     </div><!-- /.row -->
 
-                                    <!-- Resumo dos 7 técnicos no mês -->
+                                    <!-- Resumo de todos os responsáveis no mês -->
                                     <hr class="mt-3 mb-3">
                                     <div class="row">
                                         <?php
@@ -409,9 +415,9 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
                                             <div class="d-flex align-items-center justify-content-between mb-3">
                                                 <span class="font-weight-bold text-dark" style="font-size:.92rem;">
                                                     <i class="fas fa-chart-area mr-1" style="color:#7c3aed;"></i>
-                                                    Comparativo de Chamados por Técnico em Cada Mês
+                                                    Registros por responsável em cada mês
                                                 </span>
-                                                <small class="text-muted">Apenas os 7 técnicos de campo cadastrados</small>
+                                                <small class="text-muted">Inclui todos os responsáveis e registros sem responsável</small>
                                             </div>
                                             <div style="position:relative; height:320px;">
                                                 <canvas id="chart-historico-meses"></canvas>
@@ -449,6 +455,18 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
                                     </div>
                                 </div>
                                 <!-- /.tab-evolucao -->
+                                <div class="tab-pane fade" id="tab-geral" role="tabpanel">
+                                    <div class="d-flex align-items-center justify-content-between mb-3">
+                                        <span class="font-weight-bold text-dark" style="font-size:.92rem;">
+                                            <i class="fas fa-globe mr-1" style="color:#7c3aed;"></i>
+                                            Todos os <?= (int)$totalAgendamentosGeral ?> registros por responsável
+                                        </span>
+                                        <small class="text-muted">Todo o histórico disponível em agendas</small>
+                                    </div>
+                                    <div style="position:relative; height:<?= max(220, count($porTecnicoGeral) * 42) ?>px;">
+                                        <canvas id="chart-geral-tecnico"></canvas>
+                                    </div>
+                                </div>
                             </div><!-- /.tab-content -->
                         </div>
                     </div>
@@ -622,30 +640,34 @@ $isSetec = isset($isSetec) ? $isSetec : ($usuarioSetor === 'SETEC');
                 <div class="col-lg-7">
                     <div class="card card-modern mb-4">
                         <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
-                            <span><i class="fas fa-chart-bar mr-1 text-info"></i> Atendimentos por status</span>
+                            <span><i class="fas fa-chart-bar mr-1 text-info"></i> Registros da agenda</span>
                             <ul class="nav nav-pills">
-                                <li class="nav-item">
-                                    <a class="nav-link active" href="#tab-telefonicos" data-toggle="tab">Telefônicos</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link" href="#tab-presenciais" data-toggle="tab">Presenciais</a>
-                                </li>
+                                <li class="nav-item"><a class="nav-link active" href="#tab-status-mes" data-toggle="tab">No mês</a></li>
+                                <li class="nav-item"><a class="nav-link" href="#tab-status-geral" data-toggle="tab">Geral por status</a></li>
+                                <li class="nav-item"><a class="nav-link" href="#tab-volume-mensal" data-toggle="tab">Mês a mês</a></li>
                             </ul>
                         </div>
                         <div class="card-body">
                             <div class="tab-content p-0">
-                                <div class="chart tab-pane active" id="tab-telefonicos" style="position: relative; height: 280px;">
+                                <div class="chart tab-pane active" id="tab-status-mes" style="position: relative; height: 280px;">
                                     <?php if (!empty($statusChamados)) : ?>
-                                        <canvas id="chart-telefonicos"></canvas>
+                                        <canvas id="chart-status-mes"></canvas>
                                     <?php else : ?>
-                                        <div class="empty-mini">Sem dados de chamados telefônicos ainda</div>
+                                        <div class="empty-mini">Sem registros neste mês</div>
                                     <?php endif; ?>
                                 </div>
-                                <div class="chart tab-pane" id="tab-presenciais" style="position: relative; height: 280px;">
-                                    <?php if (!empty($statusChamadosPresenciais)) : ?>
-                                        <canvas id="chart-presenciais"></canvas>
+                                <div class="chart tab-pane" id="tab-status-geral" style="position: relative; height: 280px;">
+                                    <?php if (!empty($statusChamadosGeral)) : ?>
+                                        <canvas id="chart-status-geral"></canvas>
                                     <?php else : ?>
-                                        <div class="empty-mini">Sem dados de atendimentos presenciais ainda</div>
+                                        <div class="empty-mini">Sem registros na agenda</div>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="chart tab-pane" id="tab-volume-mensal" style="position: relative; height: 280px;">
+                                    <?php if (!empty($volumeMensal['labels'])) : ?>
+                                        <canvas id="chart-volume-mensal"></canvas>
+                                    <?php else : ?>
+                                        <div class="empty-mini">Sem datas disponíveis na agenda</div>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -770,19 +792,19 @@ document.addEventListener('DOMContentLoaded', function () {
     calendar.render();
 
     <?php if (!$isSetec) : ?>
-    // Gráfico - Telefônicos
+    // Registros da tabela agendas no mês selecionado.
     <?php if (!empty($statusChamados)) : ?>
-    const labelsTel = <?= json_encode(array_column($statusChamados, 'status'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
-    const valoresTel = <?= json_encode(array_column($statusChamados, 'total'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
-    const ctxTel = document.getElementById('chart-telefonicos');
-    if (ctxTel) {
-        new Chart(ctxTel, {
+    const labelsStatusMes = <?= json_encode(array_column($statusChamados, 'status'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    const valoresStatusMes = <?= json_encode(array_map('intval', array_column($statusChamados, 'total')), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    const ctxStatusMes = document.getElementById('chart-status-mes');
+    if (ctxStatusMes) {
+        new Chart(ctxStatusMes, {
             type: 'bar',
             data: {
-                labels: labelsTel,
+                labels: labelsStatusMes,
                 datasets: [{
-                    label: 'Chamados',
-                    data: valoresTel,
+                    label: 'Registros',
+                    data: valoresStatusMes,
                     backgroundColor: ['#0284c7', '#10b981', '#f59e0b', '#ef4444', '#94a3b8']
                 }]
             },
@@ -796,19 +818,19 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     <?php endif; ?>
 
-    // Gráfico - Presenciais
-    <?php if (!empty($statusChamadosPresenciais)) : ?>
-    const labelsPres = <?= json_encode(array_column($statusChamadosPresenciais, 'status'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
-    const valoresPres = <?= json_encode(array_column($statusChamadosPresenciais, 'total'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
-    const ctxPres = document.getElementById('chart-presenciais');
-    if (ctxPres) {
-        new Chart(ctxPres, {
+    // Visão geral por status, com todos os registros de agendas.
+    <?php if (!empty($statusChamadosGeral)) : ?>
+    const labelsStatusGeral = <?= json_encode(array_column($statusChamadosGeral, 'status'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    const valoresStatusGeral = <?= json_encode(array_map('intval', array_column($statusChamadosGeral, 'total')), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    const ctxStatusGeral = document.getElementById('chart-status-geral');
+    if (ctxStatusGeral) {
+        new Chart(ctxStatusGeral, {
             type: 'bar',
             data: {
-                labels: labelsPres,
+                labels: labelsStatusGeral,
                 datasets: [{
-                    label: 'Atendimentos presenciais',
-                    data: valoresPres,
+                    label: 'Todos os registros',
+                    data: valoresStatusGeral,
                     backgroundColor: ['#0284c7', '#10b981', '#f59e0b', '#ef4444', '#94a3b8']
                 }]
             },
@@ -817,6 +839,34 @@ document.addEventListener('DOMContentLoaded', function () {
                 maintainAspectRatio: false,
                 plugins: { legend: { display: false } },
                 scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+    }
+    <?php endif; ?>
+
+    // Volume completo mês a mês, distribuindo cada registro pela data da agenda.
+    <?php if (!empty($volumeMensal['labels'])) : ?>
+    const ctxVolumeMensal = document.getElementById('chart-volume-mensal');
+    if (ctxVolumeMensal) {
+        new Chart(ctxVolumeMensal, {
+            type: 'bar',
+            data: {
+                labels: <?= json_encode($volumeMensal['labels'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,
+                datasets: [{
+                    label: 'Registros em agendas',
+                    data: <?= json_encode(array_map('intval', $volumeMensal['valores']), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,
+                    backgroundColor: '#7c3aed',
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { precision: 0 } }
+                }
             }
         });
     }
@@ -890,7 +940,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <?php endif; ?>
 
     // ===== REDIMENSIONAR GRÁFICOS AO MUDAR DE ABA =====
-    $('a[data-toggle="pill"]').on('shown.bs.tab', function () {
+    $('a[data-toggle="pill"], a[data-toggle="tab"]').on('shown.bs.tab', function () {
         window.dispatchEvent(new Event('resize'));
     });
 
@@ -983,6 +1033,35 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             });
         }
+    })();
+    <?php endif; ?>
+    <?php if (!empty($porTecnicoGeral)) : ?>
+    (function() {
+        const ctxGeralTec = document.getElementById('chart-geral-tecnico');
+        if (!ctxGeralTec) return;
+        new Chart(ctxGeralTec, {
+            type: 'bar',
+            data: {
+                labels: <?= json_encode(array_column($porTecnicoGeral, 'tecnico'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,
+                datasets: [{
+                    label: 'Todos os registros',
+                    data: <?= json_encode(array_map('intval', array_column($porTecnicoGeral, 'total')), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,
+                    backgroundColor: '#7c3aed',
+                    borderRadius: 5
+                }, {
+                    label: 'Concluídos',
+                    data: <?= json_encode(array_map('intval', array_column($porTecnicoGeral, 'concluidos')), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>,
+                    backgroundColor: '#10b981',
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
     })();
     <?php endif; ?>
     <?php endif; // Fim if (!$isSetec) gráficos ?>
